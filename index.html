@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DA Workbench</title>
+    <meta
+      name="description"
+      content="Zero-Build 바닐라 HTML/CSS/JS 기반 데이터 아키텍트(DA) 실무 워크벤치 — DDL 생성기 및 성능 쿼리 모음집"
+    />
+    <meta property="og:title" content="DA Workbench" />
+    <meta
+      property="og:description"
+      content="Zero-Build 바닐라 HTML/CSS/JS 기반 데이터 아키텍트(DA) 실무 워크벤치 — DDL 생성기 및 성능 쿼리 모음집"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="./style.css" />
+    <!-- 의존성 순서대로 defer 로드 (전역 네임스페이스 window.DAApp 사용, ES Modules 미사용) -->
+    <script src="./js/storage.js" defer></script>
+    <script src="./js/queries-data.js" defer></script>
+    <script src="./js/ddl.js" defer></script>
+    <script src="./js/queries.js" defer></script>
+    <script src="./js/app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- 상단 대시보드 헤더 (3단 구조: 타이틀 / 탭 전환 / 백업 유틸리티) -->
+      <header class="app-header">
+        <div class="header-inner">
+          <div class="header-brand">
+            <h1 class="app-title">DA Workbench</h1>
+          </div>
+
+          <nav class="header-tabs" role="tablist" aria-label="워크벤치 기능 탭">
+            <button
+              type="button"
+              id="tab-btn-ddl"
+              class="tab-btn is-active"
+              role="tab"
+              aria-selected="true"
+              aria-controls="tab-ddl"
+              data-tab="ddl"
+            >
+              DDL 생성기
+            </button>
+            <button
+              type="button"
+              id="tab-btn-queries"
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              aria-controls="tab-queries"
+              data-tab="queries"
+            >
+              성능 쿼리 모음집
+            </button>
+          </nav>
+
+          <div class="header-actions">
+            <button
+              type="button"
+              id="btn-backup-save"
+              class="btn btn-secondary"
+              title="현재 워크벤치 데이터를 JSON 파일로 백업 저장"
+            >
+              백업 저장(.json)
+            </button>
+            <button
+              type="button"
+              id="btn-backup-load"
+              class="btn btn-primary"
+              title="백업 JSON 파일에서 데이터를 불러와 덮어쓰거나 병합"
+            >
+              백업 불러오기(.json)
+            </button>
+            <button
+              type="button"
+              id="btn-theme-toggle"
+              class="btn btn-ghost btn-icon-label"
+              aria-label="라이트/다크 테마 전환"
+              title="라이트/다크 테마 전환"
+            >
+              다크 모드
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 메인 워크스페이스 콘텐츠 영역 -->
+      <main class="app-main">
+        <!-- 1번 탭: 테이블 DDL 생성기 -->
+        <section
+          id="tab-ddl"
+          class="tab-panel is-active"
+          role="tabpanel"
+          aria-labelledby="tab-btn-ddl"
+          data-tab-panel="ddl"
+        >
+          <div class="ddl-workspace">
+            <div class="stage-header">
+              <h2 class="section-title">테이블 DDL 생성기</h2>
+              <div class="meta-row" id="ddl-storage-meta">
+                <span>컬럼 <strong class="tabular-nums" id="ddl-stat-columns">0</strong>개</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>PK <strong class="tabular-nums" id="ddl-stat-pks">0</strong>개</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>인덱스 <strong class="tabular-nums" id="ddl-stat-indexes">0</strong>개</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>마지막 백업 <span class="tabular-nums" data-stat="last-backup">기록 없음</span></span>
+              </div>
+            </div>
+
+            <div class="workbench-grid ddl-workbench-grid">
+              <!-- 좌측: 입력 영역 -->
+              <div class="ddl-input-column">
+                <!-- 1. 테이블 기본 정보 -->
+                <div class="panel">
+                  <div class="panel-header">
+                    <h3 class="panel-title">테이블 기본 정보</h3>
+                    <span class="panel-subtitle">변경 시 자동 저장 및 실시간 DDL 반영</span>
+                  </div>
+                  <div class="panel-body">
+                    <div class="form-grid ddl-meta-grid">
+                      <div class="form-field">
+                        <label for="ddl-dbms" class="field-label">DBMS</label>
+                        <select id="ddl-dbms" class="select">
+                          <option value="oracle">Oracle</option>
+                          <option value="tibero">Tibero</option>
+                          <option value="mysql">MySQL</option>
+                          <option value="postgresql">PostgreSQL</option>
+                        </select>
+                      </div>
+
+                      <div class="form-field">
+                        <label for="ddl-schema" class="field-label">스키마 (Owner)</label>
+                        <input
+                          type="text"
+                          id="ddl-schema"
+                          class="input mono"
+                          placeholder="예: APP_USER"
+                          autocomplete="off"
+                          spellcheck="false"
+                        />
+                      </div>
+
+                      <div class="form-field">
+                        <label for="ddl-table-name" class="field-label">테이블 영문명</label>
+                        <input
+                          type="text"
+                          id="ddl-table-name"
+                          class="input mono"
+                          placeholder="예: TB_USER_INFO"
+                          autocomplete="off"
+                          spellcheck="false"
+                        />
+                      </div>
+
+                      <div class="form-field">
+                        <label for="ddl-table-comment" class="field-label">테이블 한글명 (Comment)</label>
+                        <input
+                          type="text"
+                          id="ddl-table-comment"
+                          class="input"
+                          placeholder="예: 사용자 기본 정보"
+                          autocomplete="off"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 2. 컬럼 정보 입력 (2트랙: 엑셀 TSV 붙여넣기 + 편집 테이블) -->
+                <div class="panel">
+                  <div class="panel-header">
+                    <h3 class="panel-title">컬럼 정보 입력</h3>
+                    <div class="panel-actions">
+                      <button type="button" id="btn-ddl-sample" class="btn btn-secondary btn-sm">
+                        샘플 채우기
+                      </button>
+                      <button type="button" id="btn-ddl-add-col" class="btn btn-primary btn-sm">
+                        + 행 추가
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="panel-body">
+                    <!-- 트랙 1: 엑셀(TSV) 붙여넣기 -->
+                    <div class="ddl-tsv-section">
+                      <div class="ddl-tsv-header">
+                        <label for="ddl-tsv-input" class="field-label">엑셀(TSV) 붙여넣기</label>
+                        <button type="button" id="btn-ddl-parse-tsv" class="btn btn-secondary btn-sm">
+                          파싱 적용
+                        </button>
+                      </div>
+                      <textarea
+                        id="ddl-tsv-input"
+                        class="textarea mono ddl-tsv-textarea"
+                        rows="3"
+                        placeholder="엑셀에서 복사한 행을 그대로 붙여넣으세요 (탭 구분):&#10;USER_ID	사용자ID	NUMBER	18	Y	Y	&#10;USER_NM	사용자명	VARCHAR2	100	N	Y	"
+                        spellcheck="false"
+                      ></textarea>
+                      <p class="field-hint">
+                        순서: <code>컬럼영문명</code> &rarr; <code>컬럼한글명</code> &rarr; <code>데이터타입</code> &rarr; <code>길이</code> &rarr; <code>PK(Y/N)</code> &rarr; <code>NOT NULL(Y/N)</code> &rarr; <code>DEFAULT</code> (헤더 행 자동 감지 제외)
+                      </p>
+                    </div>
+
+                    <!-- 트랙 2: 편집 가능한 컬럼 테이블 -->
+                    <div class="data-table-wrap ddl-table-wrap">
+                      <table class="data-table ddl-col-table" aria-label="테이블 컬럼 정의 목록">
+                        <thead>
+                          <tr>
+                            <th class="center col-seq">#</th>
+                            <th class="col-name">컬럼영문명</th>
+                            <th class="col-comment">컬럼한글명</th>
+                            <th class="col-type">데이터타입</th>
+                            <th class="col-len">길이</th>
+                            <th class="center col-flag">PK</th>
+                            <th class="center col-flag">NN</th>
+                            <th class="col-default">DEFAULT</th>
+                            <th class="center col-action">삭제</th>
+                          </tr>
+                        </thead>
+                        <tbody id="ddl-columns-tbody"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 3. 인덱스 정보 입력 -->
+                <div class="panel">
+                  <div class="panel-header">
+                    <h3 class="panel-title">인덱스 정보 입력</h3>
+                    <div class="panel-actions">
+                      <button type="button" id="btn-ddl-add-idx" class="btn btn-secondary btn-sm">
+                        + 인덱스 추가
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="panel-body">
+                    <div class="data-table-wrap ddl-table-wrap">
+                      <table class="data-table ddl-idx-table" aria-label="인덱스 정의 목록">
+                        <thead>
+                          <tr>
+                            <th class="center col-seq">#</th>
+                            <th class="col-idx-name">인덱스명</th>
+                            <th class="col-idx-cols">대상 컬럼 (콤마 구분)</th>
+                            <th class="center col-flag">UNIQUE</th>
+                            <th class="center col-action">삭제</th>
+                          </tr>
+                        </thead>
+                        <tbody id="ddl-indexes-tbody"></tbody>
+                      </table>
+                    </div>
+                    <p class="field-hint">
+                      대상 컬럼은 콤마(<code>,</code>)로 구분해 입력하세요. 정렬 방향(<code>DESC</code>) 지정도 지원합니다. (예: <code>STATUS_CD, CREATED_AT DESC</code>)
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 우측: 실시간 DDL 미리보기 영역 -->
+              <div class="ddl-preview-column">
+                <div class="panel ddl-preview-panel">
+                  <div class="panel-header">
+                    <div class="ddl-preview-heading">
+                      <h3 class="panel-title">실시간 DDL 미리보기</h3>
+                      <span class="panel-subtitle mono" id="ddl-preview-target">Oracle</span>
+                    </div>
+                    <div class="panel-actions">
+                      <button type="button" id="btn-ddl-copy" class="btn btn-primary btn-sm">
+                        클립보드 복사
+                      </button>
+                      <button type="button" id="btn-ddl-download" class="btn btn-secondary btn-sm">
+                        .sql 파일 다운로드
+                      </button>
+                      <button type="button" id="btn-ddl-reset" class="btn btn-danger btn-sm">
+                        초기화
+                      </button>
+                    </div>
+                  </div>
+                  <div class="panel-body ddl-preview-body">
+                    <pre class="code-pre ddl-code-pre" id="ddl-preview-pre"><code id="ddl-preview-code"></code></pre>
+                  </div>
+                  <div class="panel-footer">
+                    <div class="meta-row">
+                      <span>출력 줄 수 <strong class="tabular-nums" id="ddl-line-count">0</strong>줄</span>
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span>파일명 <code id="ddl-filename-preview">table_ddl.sql</code></span>
+                    </div>
+                    <span class="panel-subtitle" id="ddl-autosave-label">로컬 자동 저장 활성</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2번 탭: 성능 지표 쿼리 모음집 -->
+        <section
+          id="tab-queries"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-btn-queries"
+          data-tab-panel="queries"
+          hidden
+        >
+          <div class="queries-workspace">
+            <div class="stage-header">
+              <div class="stage-title-group">
+                <h2 class="section-title">성능 지표 쿼리 모음집</h2>
+                <div class="meta-row" id="queries-storage-meta">
+                  <span>전체 <strong class="tabular-nums" id="queries-stat-total" data-stat="queries-count">0</strong>건</span>
+                  <span class="meta-sep" aria-hidden="true">·</span>
+                  <span>검색 결과 <strong class="tabular-nums" id="queries-stat-filtered">0</strong>건</span>
+                  <span class="meta-sep" aria-hidden="true">·</span>
+                  <span>즐겨찾기 <strong class="tabular-nums" id="queries-stat-favorites">0</strong>건</span>
+                  <span class="meta-sep" aria-hidden="true">·</span>
+                  <span>마지막 백업 <span class="tabular-nums" data-stat="last-backup-queries">기록 없음</span></span>
+                </div>
+              </div>
+
+              <div class="panel-actions">
+                <button type="button" id="btn-queries-restore-defaults" class="btn btn-secondary btn-sm">
+                  기본 쿼리 복원
+                </button>
+                <button type="button" id="btn-query-new" class="btn btn-primary btn-sm">
+                  + 새 쿼리 추가
+                </button>
+              </div>
+            </div>
+
+            <!-- 필터 및 통합 검색 바 -->
+            <div class="panel queries-filter-bar">
+              <div class="queries-toolbar">
+                <div class="queries-search-wrap">
+                  <label for="queries-search-input" class="sr-only">제목, 태그, SQL 본문 통합 검색</label>
+                  <input
+                    type="search"
+                    id="queries-search-input"
+                    class="input"
+                    placeholder="제목, 설명, 태그, SQL 본문 실시간 검색..."
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </div>
+
+                <div class="queries-filter-controls">
+                  <label for="queries-filter-dbms" class="sr-only">DBMS 필터</label>
+                  <select id="queries-filter-dbms" class="select queries-filter-select">
+                    <option value="ALL">전체 DBMS</option>
+                    <option value="Oracle">Oracle</option>
+                    <option value="Tibero">Tibero</option>
+                    <option value="MySQL">MySQL</option>
+                    <option value="PostgreSQL">PostgreSQL</option>
+                  </select>
+
+                  <label for="queries-filter-category" class="sr-only">카테고리 필터</label>
+                  <select id="queries-filter-category" class="select queries-filter-select">
+                    <option value="ALL">전체 카테고리</option>
+                    <option value="세션/락">세션/락</option>
+                    <option value="슬로우쿼리">슬로우쿼리</option>
+                    <option value="용량/스토리지">용량/스토리지</option>
+                    <option value="인덱스/통계">인덱스/통계</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    id="btn-queries-fav-only"
+                    class="btn btn-secondary queries-fav-toggle"
+                    aria-pressed="false"
+                  >
+                    즐겨찾기만 보기
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 좌측 목록 / 우측 상세 및 변수 치환 2단 레이아웃 -->
+            <div class="workbench-grid queries-workbench-grid">
+              <!-- 좌측: 쿼리 리스트 -->
+              <div class="panel queries-list-panel">
+                <div class="panel-header">
+                  <h3 class="panel-title">진단 쿼리 목록</h3>
+                  <span class="panel-subtitle tabular-nums" id="queries-list-count-label">0건</span>
+                </div>
+                <div id="queries-list" class="query-list" role="listbox" aria-label="성능 진단 쿼리 목록"></div>
+              </div>
+
+              <!-- 우측: 쿼리 상세 & 동적 변수 치환 -->
+              <div class="queries-detail-column">
+                <div id="query-detail-empty" class="panel query-empty-panel" hidden>
+                  <div class="panel-body">
+                    <h3 class="panel-title">선택된 쿼리가 없습니다</h3>
+                    <p class="empty-copy">
+                      좌측 목록에서 진단 쿼리를 선택하거나 <strong>+ 새 쿼리 추가</strong> 버튼으로 나만의 성능 쿼리를 등록하세요.
+                    </p>
+                  </div>
+                </div>
+
+                <div id="query-detail-panel" class="panel">
+                  <div class="panel-header query-detail-header">
+                    <div class="query-detail-title-wrap">
+                      <h3 id="query-detail-title" class="query-detail-title"></h3>
+                      <div class="meta-row" id="query-detail-meta"></div>
+                    </div>
+                    <div class="panel-actions">
+                      <button
+                        type="button"
+                        id="btn-query-detail-fav"
+                        class="btn btn-secondary btn-sm"
+                        aria-pressed="false"
+                      >
+                        즐겨찾기
+                      </button>
+                      <button type="button" id="btn-query-edit" class="btn btn-secondary btn-sm">
+                        수정
+                      </button>
+                      <button type="button" id="btn-query-delete" class="btn btn-danger btn-sm">
+                        삭제
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="panel-body query-detail-body">
+                    <p id="query-detail-desc" class="query-detail-desc"></p>
+                    <div id="query-detail-tags" class="meta-row query-detail-tags"></div>
+
+                    <!-- 동적 변수 치환 영역 ({{변수명}} 존재 시 자동 표시) -->
+                    <div id="query-vars-section" class="query-vars-section" hidden>
+                      <div class="query-vars-header">
+                        <div class="query-vars-heading">
+                          <h4 class="field-label">동적 변수 치환</h4>
+                          <span class="panel-subtitle tabular-nums" id="query-vars-status"></span>
+                        </div>
+                        <div class="panel-actions">
+                          <button type="button" id="btn-query-vars-defaults" class="btn btn-secondary btn-sm">
+                            기본값 채우기
+                          </button>
+                          <button type="button" id="btn-query-vars-clear" class="btn btn-ghost btn-sm">
+                            변수 초기화
+                          </button>
+                        </div>
+                      </div>
+                      <div id="query-vars-grid" class="query-vars-grid"></div>
+                    </div>
+
+                    <!-- 치환된 SQL 미리보기 및 복사 -->
+                    <div class="code-block">
+                      <div class="code-block-header">
+                        <span id="query-sql-label">실행 SQL 미리보기</span>
+                        <div class="panel-actions">
+                          <button type="button" id="btn-query-copy-sql" class="btn btn-primary btn-sm">
+                            SQL 복사
+                          </button>
+                        </div>
+                      </div>
+                      <pre class="code-pre query-detail-pre"><code id="query-detail-sql"></code></pre>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 백업 불러오기(.json) 모달: 덮어쓰기 / 병합 선택 -->
+    <div
+      id="modal-import"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-import-title"
+      hidden
+    >
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 id="modal-import-title" class="modal-title">백업 불러오기 (.json)</h2>
+          <button
+            type="button"
+            id="btn-modal-import-close"
+            class="btn-close"
+            aria-label="모달 닫기"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="modal-body">
+          <div class="form-field">
+            <label for="input-backup-file" class="field-label">백업 파일 선택</label>
+            <div class="file-picker-row">
+              <input
+                type="file"
+                id="input-backup-file"
+                class="file-input"
+                accept=".json,application/json"
+              />
+              <button
+                type="button"
+                id="btn-fs-open"
+                class="btn btn-secondary btn-sm"
+                hidden
+                title="Chrome/Edge HTTPS 환경에서 원본 파일에 직접 저장할 수 있도록 연결합니다"
+              >
+                원본 파일 연결 열기
+              </button>
+            </div>
+            <p class="field-hint" id="fs-capability-hint">
+              로컬 JSON 백업 파일을 선택하세요. 브라우저 내부에서만 처리되며 외부로 전송되지 않습니다.
+            </p>
+          </div>
+
+          <!-- 선택한 백업 파일의 요약 정보 -->
+          <div id="import-preview" class="import-preview" hidden>
+            <div class="import-preview-title" id="import-preview-filename">선택된 파일</div>
+            <div class="meta-row" id="import-preview-meta"></div>
+          </div>
+
+          <!-- 복원 방식 선택 (병합 vs 전체 덮어쓰기) -->
+          <fieldset class="mode-fieldset">
+            <legend class="field-label">불러오기 방식 선택</legend>
+
+            <label class="radio-card" for="mode-merge">
+              <input
+                type="radio"
+                id="mode-merge"
+                name="import-mode"
+                value="merge"
+                checked
+              />
+              <span class="radio-card-content">
+                <span class="radio-card-title">기존 데이터와 병합</span>
+                <span class="radio-card-desc">
+                  항목 ID 기준으로 중복을 제거하여 새 데이터를 추가하고, 동일 ID는 최신 수정본 기준으로 반영합니다.
+                </span>
+              </span>
+            </label>
+
+            <label class="radio-card" for="mode-overwrite">
+              <input
+                type="radio"
+                id="mode-overwrite"
+                name="import-mode"
+                value="overwrite"
+              />
+              <span class="radio-card-content">
+                <span class="radio-card-title">전체 덮어쓰기</span>
+                <span class="radio-card-desc">
+                  현재 브라우저에 저장된 데이터를 모두 교체하고 백업 파일의 상태로 완전히 복원합니다.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+
+          <!-- 검증 및 오류 안내 -->
+          <div id="import-error" class="form-error" role="alert" hidden></div>
+        </div>
+
+        <div class="modal-footer">
+          <div class="modal-footer-left">
+            <span id="fs-linked-indicator" class="linked-file-text" hidden></span>
+          </div>
+          <div class="modal-footer-actions">
+            <button type="button" id="btn-import-cancel" class="btn btn-secondary">
+              취소
+            </button>
+            <button type="button" id="btn-import-confirm" class="btn btn-primary" disabled>
+              불러오기 적용
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 쿼리 추가 / 수정 모달 -->
+    <div
+      id="modal-query-editor"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-query-editor-title"
+      hidden
+    >
+      <div class="modal-dialog modal-dialog--wide">
+        <div class="modal-header">
+          <h2 id="modal-query-editor-title" class="modal-title">새 쿼리 추가</h2>
+          <button
+            type="button"
+            id="btn-modal-query-close"
+            class="btn-close"
+            aria-label="모달 닫기"
+          >
+            &times;
+          </button>
+        </div>
+
+        <form id="form-query-editor" class="modal-form" novalidate>
+          <div class="modal-body">
+            <input type="hidden" id="query-form-id" />
+
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="query-form-dbms" class="field-label">DBMS</label>
+                <select id="query-form-dbms" class="select">
+                  <option value="Oracle">Oracle</option>
+                  <option value="Tibero">Tibero</option>
+                  <option value="MySQL">MySQL</option>
+                  <option value="PostgreSQL">PostgreSQL</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="query-form-category" class="field-label">카테고리</label>
+                <select id="query-form-category" class="select">
+                  <option value="세션/락">세션/락</option>
+                  <option value="슬로우쿼리">슬로우쿼리</option>
+                  <option value="용량/스토리지">용량/스토리지</option>
+                  <option value="인덱스/통계">인덱스/통계</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="query-form-title" class="field-label">쿼리 제목</label>
+              <input
+                type="text"
+                id="query-form-title"
+                class="input"
+                placeholder="예: Oracle 스키마별 Top Slow SQL 조회"
+                required
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="query-form-desc" class="field-label">설명 및 활용 가이드</label>
+              <input
+                type="text"
+                id="query-form-desc"
+                class="input"
+                placeholder="이 쿼리의 진단 목적과 확인해야 할 핵심 지표를 입력하세요."
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="query-form-tags" class="field-label">태그 (콤마 구분)</label>
+              <input
+                type="text"
+                id="query-form-tags"
+                class="input"
+                placeholder="예: lock, session, blocking, tuning"
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="form-field">
+              <div class="ddl-tsv-header">
+                <label for="query-form-sql" class="field-label">SQL 본문</label>
+                <span class="panel-subtitle" id="query-form-vars-detected">감지된 변수 없음</span>
+              </div>
+              <textarea
+                id="query-form-sql"
+                class="textarea mono query-form-sql-textarea"
+                rows="9"
+                placeholder="SELECT * FROM dba_tables WHERE owner = UPPER('{{SCHEMA}}') AND table_name = UPPER('{{TABLE_NAME}}');"
+                required
+                spellcheck="false"
+              ></textarea>
+              <p class="field-hint">
+                SQL 내에 <code>{{SCHEMA}}</code>, <code>{{TABLE_NAME}}</code>처럼 중괄호 변수를 넣으면 상세 화면에서 실시간 치환 입력란이 자동 생성됩니다.
+              </p>
+            </div>
+
+            <label class="checkbox-inline" for="query-form-favorite">
+              <input type="checkbox" id="query-form-favorite" class="cell-checkbox" />
+              <span>즐겨찾기로 등록</span>
+            </label>
+
+            <div id="query-form-error" class="form-error" role="alert" hidden></div>
+          </div>
+
+          <div class="modal-footer">
+            <div class="modal-footer-left"></div>
+            <div class="modal-footer-actions">
+              <button type="button" id="btn-query-form-cancel" class="btn btn-secondary">
+                취소
+              </button>
+              <button type="submit" id="btn-query-form-save" class="btn btn-primary">
+                저장
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 비차단 알림 토스트 영역 -->
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>

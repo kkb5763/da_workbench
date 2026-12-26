@@ -1,0 +1,6 @@
+{
+  "name": "DA Workbench",
+  "description": "Zero-Build 바닐라 HTML/CSS/JS 기반 데이터 아키텍트(DA) 실무 워크벤치 — DDL 생성기 및 성능 쿼리 모음집",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
